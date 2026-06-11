@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIテストメーカー ＆ 弱点分析ツール</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #4f46e5; --primary-hover: #4338ca;
+            --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b;
+            --border: #e2e8f0; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif; }
+        body { background: var(--bg); color: var(--text); line-height: 1.6; padding: 20px; }
+        .container { max-width: 1020px; margin: 0 auto; background: var(--card);
+            border-radius: 14px; box-shadow: 0 4px 24px rgba(0,0,0,.10); overflow: hidden; }
+
+        header { background: linear-gradient(135deg,#4f46e5,#3730a3); color: white; padding: 28px 26px; text-align: center; }
+        header h1 { font-size: 22px; margin-bottom: 6px; }
+        header p { font-size: 13px; opacity: .85; }
+
+        .apikey-bar { background: #1e1b4b; padding: 10px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .apikey-bar .ak-label { color: #a5b4fc; font-size: 12px; font-weight: bold; white-space: nowrap; }
+        .ak-input { flex: 1; min-width: 220px; padding: 7px 11px; border-radius: 5px;
+            border: 1px solid #4338ca; background: #312e81; color: #e0e7ff; font-size: 13px; font-family: monospace; }
+        .ak-input::placeholder { color: #6366f1; }
+        .ak-input:focus { outline: none; border-color: #818cf8; }
+        .ak-status { font-size: 11px; padding: 3px 10px; border-radius: 20px; font-weight: bold; white-space: nowrap; }
+        .ak-status.set { background: #064e3b; color: #6ee7b7; }
+        .ak-status.unset { background: #450a0a; color: #fca5a5; }
+        .ak-hint { font-size: 11px; color: #6366f1; width: 100%; }
+
+        .steps { display: flex; background: #f1f5f9; padding: 10px 16px; border-bottom: 1px solid var(--border); gap: 4px; flex-wrap: wrap; }
+        .step { font-size: 11px; font-weight: bold; color: var(--muted); padding: 5px 12px; border-radius: 20px; transition: all .3s; white-space: nowrap; }
+        .step.active { background: var(--primary); color: white; }
+        .step.done { background: var(--green); color: white; }
+
+        .screen { padding: 26px 24px; display: none; }
+        .screen.active { display: block; }
+        h2 { font-size: 16px; margin-bottom: 16px; color: #312e81; border-left: 4px solid var(--primary); padding-left: 10px; }
+        h3 { font-size: 14px; margin-bottom: 10px; }
+        .help { font-size: 12px; color: var(--muted); margin-bottom: 8px; line-height: 1.6; }
+        .form-group { margin-bottom: 18px; }
+        .form-row { display: flex; gap: 14px; flex-wrap: wrap; }
+        .form-row .form-group { flex: 1; min-width: 160px; }
+        label { display: block; font-weight: bold; font-size: 13px; margin-bottom: 5px; }
+        select, input[type="number"], input[type="text"], textarea {
+            width: 100%; padding: 8px 11px; border: 1px solid var(--border);
+            border-radius: 6px; font-size: 14px; background: #f8fafc; transition: border-color .2s; }
+        select:focus, input:focus, textarea:focus { outline: none; border-color: var(--primary); background: white; }
+        input[type="number"] { -moz-appearance: textfield; }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+        .upload-section-label { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .upload-section-label label { margin-bottom: 0; }
+        .badge-opt { display: inline-block; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: bold; padding: 2px 7px; border-radius: 10px; }
+        .notice-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 14px; font-size: 12px; color: #1e40af; margin-bottom: 14px; line-height: 1.7; }
+        .notice-box strong { display: block; margin-bottom: 4px; font-size: 13px; }
+        .test-groups { display: flex; flex-direction: column; gap: 12px; }
+        .test-group-card { border: 2px solid var(--border); border-radius: 10px; overflow: hidden; transition: border-color .2s; }
+        .test-group-card.has-images { border-color: var(--primary); }
+        .tg-header { display: flex; align-items: center; gap: 10px; background: #f8fafc; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+        .tg-num { width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: white; font-size: 12px; font-weight: bold; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .tg-title { font-size: 13px; font-weight: bold; flex: 1; }
+        .tg-count { font-size: 11px; color: var(--muted); }
+        .tg-remove { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; padding: 3px 8px; font-size: 11px; cursor: pointer; transition: all .15s; }
+        .tg-remove:hover { border-color: var(--red); color: var(--red); }
+        .tg-body { padding: 12px 14px; }
+        .upload-zone { border: 2px dashed #cbd5e1; border-radius: 8px; padding: 18px; text-align: center; cursor: pointer; transition: all .2s; background: white; }
+        .upload-zone:hover { border-color: var(--primary); background: #eff6ff; }
+        .upload-zone .uz-icon { font-size: 28px; margin-bottom: 6px; }
+        .upload-zone p { font-size: 12px; color: var(--muted); }
+        .upload-zone strong { color: var(--primary); font-size: 13px; }
+        .thumbs { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .thumb { position: relative; width: 72px; height: 72px; border-radius: 6px; background-size: cover; background-position: center; border: 2px solid var(--border); }
+        .thumb .rm { position: absolute; top: -5px; right: -5px; background: var(--red); color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 11px; line-height: 18px; text-align: center; cursor: pointer; }
+        .add-group-btn { display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--primary); border-radius: 10px; padding: 12px; color: var(--primary); font-size: 13px; font-weight: bold; cursor: pointer; background: #fafafe; transition: all .2s; width: 100%; margin-top: 4px; }
+        .add-group-btn:hover { background: #eff6ff; }
+        .format-card { background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; display: none; }
+        .format-card.show { display: block; }
+        .format-card h4 { font-size: 13px; color: #065f46; margin-bottom: 8px; }
+        .format-tag { display: inline-block; background: white; border: 1px solid #86efac; color: #047857; font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 20px; margin: 2px; }
+
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--primary); color: white; padding: 11px 20px; border: none; border-radius: 7px; font-size: 14px; font-weight: bold; cursor: pointer; transition: all .2s; width: 100%; }
+        .btn:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,70,229,.25); }
+        .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-secondary { background: #e2e8f0; color: var(--text); }
+        .btn-secondary:hover:not(:disabled) { background: #cbd5e1; box-shadow: none; }
+        .btn-green { background: #059669; }
+        .btn-green:hover:not(:disabled) { background: #047857; }
+        .btn-purple { background: #7c3aed; }
+        .btn-purple:hover:not(:disabled) { background: #6d28d9; }
+        .btn-sm { padding: 7px 14px; font-size: 12px; width: auto; }
+        .nav-btns { display: flex; gap: 10px; margin-top: 22px; }
+
+        .tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 18px; }
+        .tab { flex: 1; padding: 10px 6px; text-align: center; cursor: pointer; font-weight: bold; font-size: 12px; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; transition: all .2s; }
+        .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+        .test-paper { background: white; border: 2px solid #94a3b8; padding: 28px 26px; border-radius: 4px; font-family: 'Times New Roman', Georgia, serif; box-shadow: inset 0 0 8px rgba(0,0,0,.04); margin-bottom: 20px; }
+        .tp-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px double #000; padding-bottom: 12px; margin-bottom: 22px; flex-wrap: wrap; gap: 10px; }
+        .tp-title { font-size: 17px; font-weight: bold; line-height: 1.4; }
+        .tp-meta-box { border: 1px solid #000; padding: 5px 12px; font-size: 12px; display: flex; gap: 16px; }
+        .tp-name { font-size: 11px; color: #555; margin-top: 4px; }
+        .qblock { margin-bottom: 26px; }
+        .qtitle { font-weight: bold; font-size: 14px; padding-bottom: 6px; border-bottom: 1px solid #ddd; margin-bottom: 12px; }
+        .qsub { margin-left: 6px; margin-bottom: 14px; line-height: 1.85; }
+        .qmeta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+        .qtype-badge { display: inline-block; border: 1px solid #94a3b8; color: #475569; font-size: 10px; padding: 1px 6px; border-radius: 3px; font-family: sans-serif; }
+        .qscore-badge { display: inline-block; background: #f1f5f9; border: 1px solid var(--border); color: var(--muted); font-size: 10px; font-weight: bold; padding: 1px 7px; border-radius: 10px; font-family: sans-serif; white-space: nowrap; }
+        .qtext { font-size: 14px; line-height: 1.85; font-family: sans-serif; }
+        .ans-box { background: #f0fdf4; border: 1px dashed #86efac; padding: 11px 14px; border-radius: 6px; margin-top: 6px; display: none; font-size: 13px; line-height: 1.75; font-family: sans-serif; }
+        .ans-box.open { display: block; }
+        .ans-btn { background: none; border: 1px solid var(--primary); color: var(--primary); padding: 3px 10px; font-size: 11px; border-radius: 4px; cursor: pointer; margin-top: 6px; font-family: sans-serif; transition: all .2s; }
+        .ans-btn:hover { background: var(--primary); color: white; }
+
+        /* 資料ブロック（テスト内） */
+        .shiryou-block { background: #f8fafc; border: 2px solid #94a3b8; border-radius: 6px; padding: 14px 16px; margin: 12px 0 8px; font-family: sans-serif; }
+        .shiryou-block .sh-label { font-size: 10px; font-weight: bold; color: var(--muted); letter-spacing: .1em; margin-bottom: 8px; text-transform: uppercase; }
+        .shiryou-block svg { display: block; max-width: 100%; }
+        .shiryou-block table { border-collapse: collapse; font-size: 12px; width: 100%; }
+        .shiryou-block th, .shiryou-block td { border: 1px solid #94a3b8; padding: 4px 8px; text-align: center; }
+        .shiryou-block th { background: #e2e8f0; font-weight: bold; }
+
+        .sc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .sc-table th { background: #f1f5f9; padding: 8px 10px; text-align: left; font-size: 11px; color: var(--muted); border-bottom: 2px solid var(--border); font-family: sans-serif; }
+        .sc-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .sc-table tr:last-child td { border-bottom: none; }
+        .sc-table .type-col { width: 80px; }
+        .sc-table .score-col { width: 60px; text-align: center; font-weight: bold; color: var(--primary); }
+        .sc-table .result-col { width: 150px; }
+        .res-toggle { display: flex; gap: 6px; }
+        .res-btn { padding: 4px 12px; border: 2px solid var(--border); border-radius: 20px; font-size: 12px; font-weight: bold; cursor: pointer; background: white; transition: all .15s; font-family: sans-serif; }
+        .res-btn.ok { border-color: var(--green); color: var(--green); }
+        .res-btn.ok.on { background: var(--green); color: white; }
+        .res-btn.ng { border-color: var(--red); color: var(--red); }
+        .res-btn.ng.on { background: var(--red); color: white; }
+
+        .score-bar-wrap { margin-top: 16px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+        .big-score { font-size: 40px; font-weight: bold; color: var(--primary); line-height: 1; }
+        .score-sub { font-size: 12px; color: var(--muted); }
+        .bar-outer { flex: 1; min-width: 160px; }
+        .bar-label { font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+        .bar-bg { background: var(--border); border-radius: 10px; height: 10px; overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 10px; background: var(--primary); transition: width .8s ease; }
+
+        .analysis-card { background: linear-gradient(135deg,#eff6ff,#e0f2fe); border: 1px solid #bfdbfe; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+        .analysis-card h3 { color: #1d4ed8; margin-bottom: 12px; }
+        .res-score-big { font-size: 44px; font-weight: bold; color: var(--primary); line-height: 1; }
+        .weak-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+        .weak-tag { background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: bold; padding: 3px 12px; border-radius: 20px; }
+        .advice-item { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.07); font-size: 13px; line-height: 1.6; }
+        .advice-item:first-child { border-top: none; }
+
+        /* ── グラフ セクション ── */
+        .chart-section { margin-top: 28px; }
+        .chart-section h3 { font-size: 15px; color: #312e81; border-left: 3px solid var(--primary); padding-left: 8px; margin-bottom: 16px; }
+        .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+        .chart-card { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+        .chart-card h4 { font-size: 12px; font-weight: bold; color: var(--muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .08em; }
+        .chart-card canvas { max-height: 220px; }
+
+        /* マインドマップ */
+        .mindmap-wrap { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 18px; overflow-x: auto; }
+        .mindmap-wrap h4 { font-size: 12px; font-weight: bold; color: var(--muted); margin-bottom: 12px; text-transform: uppercase; letter-spacing: .08em; }
+        .mindmap-wrap svg { display: block; margin: 0 auto; }
+
+        /* 資料生成パネル */
+        .shiryou-panel { background: #faf5ff; border: 1px solid #d8b4fe; border-radius: 10px; padding: 18px; margin-top: 22px; }
+        .shiryou-panel h3 { font-size: 15px; color: #6b21a8; border-left: 3px solid #7c3aed; padding-left: 8px; margin-bottom: 14px; }
+        .shiryou-type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+        .shiryou-type-btn { padding: 9px 8px; border: 2px solid #d8b4fe; border-radius: 8px; background: white; color: #6b21a8; font-size: 12px; font-weight: bold; cursor: pointer; text-align: center; transition: all .2s; }
+        .shiryou-type-btn:hover, .shiryou-type-btn.selected { background: #7c3aed; color: white; border-color: #7c3aed; }
+        .shiryou-output { margin-top: 14px; display: none; }
+        .shiryou-output.show { display: block; }
+        .shiryou-output .sh-label { font-size: 11px; font-weight: bold; color: var(--muted); letter-spacing: .1em; margin-bottom: 8px; }
+
+        .api-notice { background: #fffbeb; border: 1px solid #fcd34d; padding: 10px 14px; border-radius: 6px; font-size: 12px; color: #92400e; margin-bottom: 14px; display: none; }
+        .loading-overlay { position: fixed; inset: 0; background: rgba(255,255,255,.92); flex-direction: column; justify-content: center; align-items: center; z-index: 1000; display: none; }
+        .loading-overlay.show { display: flex; }
+        .spinner { width: 46px; height: 46px; border: 5px solid #e2e8f0; border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 14px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .pw-overlay { position: fixed; inset: 0; background: rgba(15,10,40,.78); display: flex; justify-content: center; align-items: center; z-index: 2000; }
+        .pw-overlay.hidden { display: none; }
+        .pw-modal { background: white; border-radius: 14px; padding: 36px 32px; width: 340px; box-shadow: 0 24px 60px rgba(0,0,0,.35); text-align: center; }
+        .pw-icon { font-size: 40px; margin-bottom: 10px; }
+        .pw-modal h3 { font-size: 17px; color: #312e81; margin-bottom: 6px; }
+        .pw-modal p { font-size: 12px; color: var(--muted); margin-bottom: 20px; }
+        .pw-wrap { border: 2px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+        .pw-wrap:focus-within { border-color: var(--primary); }
+        .pw-wrap input { width: 100%; border: none; padding: 12px; font-size: 22px; letter-spacing: .35em; text-align: center; background: #f8fafc; outline: none; }
+        .pw-err { color: var(--red); font-size: 12px; font-weight: bold; margin-bottom: 12px; min-height: 18px; }
+        .pw-shake { animation: shake .4s ease; }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+        @media (max-width:600px) { body{padding:8px} .screen{padding:18px 14px} .test-paper{padding:16px 12px} .apikey-bar{padding:10px 14px} .chart-grid{grid-template-columns:1fr} }
+    </style>
+</head>
+<body>
+
+<!-- PW -->
+<div class="pw-overlay" id="pw-overlay">
+    <div class="pw-modal" id="pw-modal">
+        <div class="pw-icon">🔐</div>
+        <h3>パスワードを入力</h3>
+        <p>このアプリを使用するにはパスワードが必要です。</p>
+        <div class="pw-wrap"><input type="password" id="pw-input" maxlength="10" placeholder="••••••" onkeydown="if(event.key==='Enter')checkPw()"></div>
+        <div class="pw-err" id="pw-err"></div>
+        <button class="btn" onclick="checkPw()">✓ ログイン</button>
+    </div>
+</div>
+
+<div class="container">
+    <header>
+        <h1>📚 マイ専用・定期テスト対策AI</h1>
+        <p>過去問写真から形式を完全コピー → 予想テスト生成 → 採点 → 弱点分析 → グラフ・資料生成</p>
+    </header>
+
+    <div class="apikey-bar">
+        <span class="ak-label">🔑 Gemini APIキー</span>
+        <input type="password" class="ak-input" id="api-key-input" placeholder="AIzaSy..." oninput="updateKeyStatus()" autocomplete="off">
+        <span class="ak-status unset" id="ak-status">未入力</span>
+        <span class="ak-hint">※ キーはこのページ内にのみ保持されます。Gemini APIへの直接通信のみに使用されます。</span>
+    </div>
+
+    <div class="steps">
+        <div class="step active" id="si-1">1. 情報・写真入力</div>
+        <div class="step" id="si-2">2. 予想テスト</div>
+        <div class="step" id="si-3">3. 採点入力</div>
+        <div class="step" id="si-4">4. 弱点分析＆グラフ</div>
+    </div>
+
+    <!-- ══ STEP 1 ══ -->
+    <div class="screen active" id="screen-1">
+        <h2>ステップ1：テスト情報を入力する</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>教科</label>
+                <select id="subject-select" onchange="updatePlaceholders()">
+                    <option value="歴史">社会（歴史）</option><option value="公民">社会（公民）</option>
+                    <option value="地理">社会（地理）</option><option value="数学">数学</option>
+                    <option value="理科">理科</option><option value="英語">英語</option>
+                    <option value="国語">国語</option><option value="その他">その他</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>教科書</label>
+                <select id="textbook-select">
+                    <option value="東京書籍">東京書籍</option><option value="帝国書院">帝国書院</option>
+                    <option value="教育出版">教育出版</option><option value="数研出版">数研出版</option>
+                    <option value="啓林館">啓林館</option><option value="三省堂">三省堂</option>
+                    <option value="光村図書">光村図書</option><option value="その他">その他</option>
+                </select>
+            </div>
+            <div class="form-group" style="max-width:130px">
+                <label>テストの満点</label>
+                <input type="number" id="total-score" value="100" min="10" max="500">
+                <p class="help" style="margin-top:4px">点（例：100）</p>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>テスト範囲・重要キーワード <span style="color:var(--red)">*</span></label>
+            <p class="help">教科書のページ数・単元名・重要語句を入力してください。</p>
+            <textarea id="test-range" rows="4" placeholder="例：歴史：教科書 p.60〜p.85（織田信長、豊臣秀吉、天下統一の流れ）"></textarea>
+        </div>
+        <div class="form-group">
+            <label>先生の出題の特徴・クセ（任意）</label>
+            <textarea id="teacher-feature" rows="2" placeholder="例：教科書の注釈・コラムから必ず1問出る。記述問題の採点が厳しい。"></textarea>
+        </div>
+        <div class="form-group">
+            <div class="upload-section-label"><label>過去のテスト写真</label><span class="badge-opt">任意</span></div>
+            <div class="notice-box">
+                <strong>📋 アップロードのルール</strong>
+                ・<strong>1つのエリアには1テスト分の写真だけ</strong>を入れてください（表面・裏面など複数枚OK）<br>
+                ・写真をアップロードすると、AIが問題数・配点・問題形式を自動で分析します<br>
+                ・分析した形式に合わせて模擬テストを作成するので、写真が多いほど精度が上がります<br>
+                ・写真がなくても模擬テストは生成できます
+            </div>
+            <div class="test-groups" id="test-groups"></div>
+            <button class="add-group-btn" onclick="addTestGroup()">＋ テストを追加する</button>
+        </div>
+        <div class="format-card" id="format-card">
+            <h4>✅ 形式分析結果</h4>
+            <div id="format-summary"></div>
+            <div id="format-tags" style="margin-top:8px"></div>
+        </div>
+        <button class="btn" id="generate-btn" onclick="handleGenerate()">✨ テストを生成する</button>
+    </div>
+
+    <!-- ══ STEP 2 ══ -->
+    <div class="screen" id="screen-2">
+        <h2>ステップ2：AIが生成した予想テスト</h2>
+        <div class="api-notice" id="api-notice-2">⚠️ AI生成に失敗したためサンプル問題を表示しています。APIキーを確認してください。</div>
+        <p class="help" style="margin-bottom:16px">3パターンから選んで解いてみましょう。資料読み取り問題には図・表が表示されます。</p>
+        <div class="tabs">
+            <div class="tab active" id="tab-A" onclick="switchTab('A')">A：基本・標準</div>
+            <div class="tab" id="tab-B" onclick="switchTab('B')">B：応用・クセ再現</div>
+            <div class="tab" id="tab-C" onclick="switchTab('C')">C：記述・思考力</div>
+        </div>
+        <div id="content-A">
+            <div class="test-paper">
+                <div class="tp-header">
+                    <div class="tp-title"><span class="subj-disp">社会</span> 定期テスト予想問題<br><small style="font-weight:normal;font-size:13px">パターンA：基本・標準</small></div>
+                    <div><div class="tp-meta-box"><span>得点</span><span id="td-A">100</span><span>点</span></div><div class="tp-name">氏名：＿＿＿＿＿＿＿＿</div></div>
+                </div>
+                <div id="paper-A"></div>
+            </div>
+        </div>
+        <div id="content-B" style="display:none">
+            <div class="test-paper">
+                <div class="tp-header">
+                    <div class="tp-title"><span class="subj-disp">社会</span> 定期テスト予想問題<br><small style="font-weight:normal;font-size:13px">パターンB：応用・先生クセ再現</small></div>
+                    <div><div class="tp-meta-box"><span>得点</span><span id="td-B">100</span><span>点</span></div><div class="tp-name">氏名：＿＿＿＿＿＿＿＿</div></div>
+                </div>
+                <div id="paper-B"></div>
+            </div>
+        </div>
+        <div id="content-C" style="display:none">
+            <div class="test-paper">
+                <div class="tp-header">
+                    <div class="tp-title"><span class="subj-disp">社会</span> 定期テスト予想問題<br><small style="font-weight:normal;font-size:13px">パターンC：記述・思考力重視</small></div>
+                    <div><div class="tp-meta-box"><span>得点</span><span id="td-C">100</span><span>点</span></div><div class="tp-name">氏名：＿＿＿＿＿＿＿＿</div></div>
+                </div>
+                <div id="paper-C"></div>
+            </div>
+        </div>
+        <div class="nav-btns">
+            <button class="btn btn-secondary" style="flex:1" onclick="goTo(1)">← 入力に戻る</button>
+            <button class="btn" style="flex:2" onclick="goToScoring()">✍️ 解き終わったので採点する →</button>
+        </div>
+    </div>
+
+    <!-- ══ STEP 3 ══ -->
+    <div class="screen" id="screen-3">
+        <h2>ステップ3：採点入力</h2>
+        <p class="help" style="margin-bottom:14px">各問題の正誤を入力してください。自動で得点・正答率を計算します。</p>
+        <div id="pattern-info" style="font-size:13px;color:var(--muted);margin-bottom:12px"></div>
+        <div style="overflow-x:auto">
+            <table class="sc-table">
+                <thead><tr>
+                    <th style="width:34px">#</th><th>問題</th>
+                    <th class="type-col">形式</th><th class="score-col">配点</th>
+                    <th class="result-col" style="text-align:center">正誤</th>
+                </tr></thead>
+                <tbody id="score-tbody"></tbody>
+            </table>
+        </div>
+        <div class="score-bar-wrap">
+            <div>
+                <div class="big-score" id="cur-score">0</div>
+                <div class="score-sub">/ <span id="total-disp">100</span>点</div>
+            </div>
+            <div class="bar-outer">
+                <div class="bar-label">正答率：<span id="score-pct">0</span>%（<span id="ok-cnt">0</span>問正解 / <span id="all-cnt">0</span>問中）</div>
+                <div class="bar-bg"><div class="bar-fill" id="score-bar" style="width:0%"></div></div>
+            </div>
+        </div>
+        <div class="form-group" style="margin-top:18px">
+            <label>コメント（どんな問題が難しかったか、など）</label>
+            <textarea id="score-comment" rows="2" placeholder="例：記述問題の「なぜ〜か」系がいつも書けない。先生のひっかけ問題に引っかかった。"></textarea>
+        </div>
+        <div class="nav-btns">
+            <button class="btn btn-secondary" style="flex:1" onclick="goTo(2)">← テストに戻る</button>
+            <button class="btn btn-green" style="flex:2" onclick="handleAnalyze()">📊 弱点を分析する →</button>
+        </div>
+    </div>
+
+    <!-- ══ STEP 4 ══ -->
+    <div class="screen" id="screen-4">
+        <h2>ステップ4：弱点分析 ＆ グラフ・資料</h2>
+        <div class="api-notice" id="api-notice-4">⚠️ AI分析に失敗したためサンプル分析を表示しています。</div>
+
+        <!-- 分析カード -->
+        <div class="analysis-card">
+            <h3>🎯 AIからの分析アドバイス</h3>
+            <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap">
+                <div>
+                    <div class="res-score-big" id="res-score">―</div>
+                    <div style="font-size:12px;color:var(--muted)">/ <span id="res-total">100</span>点</div>
+                </div>
+                <div style="flex:1;min-width:200px">
+                    <div id="score-cmt" style="font-size:14px;margin-bottom:8px"></div>
+                    <div class="weak-tags" id="weak-tags"></div>
+                </div>
+            </div>
+            <div id="advice-list" style="margin-top:12px"></div>
+        </div>
+
+        <!-- ── グラフ ── -->
+        <div class="chart-section">
+            <h3>📊 結果グラフ</h3>
+            <div class="chart-grid">
+                <div class="chart-card">
+                    <h4>問題形式別 正答率</h4>
+                    <canvas id="chart-type"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h4>大問別 得点率</h4>
+                    <canvas id="chart-section"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h4>弱点カテゴリ分布</h4>
+                    <canvas id="chart-weak"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── マインドマップ ── -->
+        <div class="mindmap-wrap" id="mindmap-wrap">
+            <h4>🗺️ テスト範囲 マインドマップ</h4>
+            <div id="mindmap-svg"></div>
+        </div>
+
+        <!-- ── 資料生成パネル ── -->
+        <div class="shiryou-panel">
+            <h3>📄 資料を生成する</h3>
+            <p class="help" style="margin-bottom:12px">テスト範囲に合わせた資料をAIが生成します。模擬テストの資料読み取り問題にも使えます。</p>
+            <div class="shiryou-type-grid">
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'timeline')">📅 年表</button>
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'bargraph')">📊 棒グラフ</button>
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'piegraph')">🥧 円グラフ</button>
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'table')">📋 統計表</button>
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'map')">🗾 地図メモ</button>
+                <button class="shiryou-type-btn" onclick="selectShiryouType(this,'flowchart')">🔀 フローチャート</button>
+            </div>
+            <button class="btn btn-purple" id="shiryou-gen-btn" onclick="generateShiryou()" disabled>
+                ✦ 選択した資料を生成する
+            </button>
+            <div class="shiryou-output" id="shiryou-output">
+                <div class="sh-label">生成された資料</div>
+                <div id="shiryou-content"></div>
+            </div>
+        </div>
+
+        <!-- お代わり問題 -->
+        <h3 style="margin:28px 0 14px">🔥 弱点克服！お代わり特訓問題（5問）</h3>
+        <div class="test-paper" style="border-color:#10b981">
+            <div class="tp-header" style="border-bottom-color:#10b981">
+                <div class="tp-title" style="color:#065f46;font-size:15px">特訓問題（合計50点）</div>
+                <div class="tp-meta-box" style="border-color:#10b981"><span>得点</span><span>/ 50点</span></div>
+            </div>
+            <div id="extra-qs"></div>
+        </div>
+
+        <div class="nav-btns">
+            <button class="btn btn-secondary" onclick="goTo(1)">🔄 新しいテストを作る</button>
+        </div>
+    </div>
+</div>
+
+<div class="loading-overlay" id="loading">
+    <div class="spinner"></div>
+    <h3 style="color:var(--primary);font-size:16px" id="load-title">処理中...</h3>
+    <p style="font-size:13px;color:var(--muted);margin-top:6px" id="load-msg">しばらくお待ちください</p>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════
+//  PASSWORD
+// ════════════════════════════════════════════════════
+const CORRECT_PW = 'Study7x';
+function checkPw() {
+    const v = document.getElementById('pw-input').value;
+    if (v === CORRECT_PW) {
+        document.getElementById('pw-overlay').classList.add('hidden');
+    } else {
+        const m = document.getElementById('pw-modal');
+        document.getElementById('pw-err').textContent = 'パスワードが違います。';
+        m.classList.add('pw-shake');
+        setTimeout(() => m.classList.remove('pw-shake'), 400);
+        document.getElementById('pw-input').value = '';
+        document.getElementById('pw-input').focus();
+    }
+}
+
+// ════════════════════════════════════════════════════
+//  API KEY
+// ════════════════════════════════════════════════════
+function getApiKey() { return document.getElementById('api-key-input').value.trim(); }
+function updateKeyStatus() {
+    const key = getApiKey();
+    const el = document.getElementById('ak-status');
+    if (key.length > 10) { el.textContent = '✓ 設定済み'; el.className = 'ak-status set'; }
+    else if (key.length > 0) { el.textContent = '形式を確認'; el.className = 'ak-status unset'; }
+    else { el.textContent = '未入力'; el.className = 'ak-status unset'; }
+}
+
+// ════════════════════════════════════════════════════
+//  GEMINI API
+// ════════════════════════════════════════════════════
+const GEMINI_MODEL = 'gemini-1.5-pro';
+const GEMINI_EP = key => `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`;
+
+async function callGemini(parts) {
+    const key = getApiKey();
+    if (!key) throw new Error('APIキーが未入力です');
+    const res = await fetch(GEMINI_EP(key), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.7, maxOutputTokens: 8192 } })
+    });
+    if (!res.ok) { const e = await res.json().catch(()=>({})); throw new Error(e?.error?.message || `HTTP ${res.status}`); }
+    const data = await res.json();
+    return (data.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/```json|```/g,'').trim();
+}
+function toImagePart(img) { return { inlineData: { mimeType: img.mediaType, data: img.data } }; }
+
+// ════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════
+let testGroups = [], groupCounter = 0, detectedFormat = null;
+let generatedPatterns = {}, activePattern = 'A', scoreResults = [];
+let chartInstances = {};
+let selectedShiryouType = null;
+
+// ════════════════════════════════════════════════════
+//  TEST GROUP MANAGEMENT
+// ════════════════════════════════════════════════════
+function addTestGroup() {
+    groupCounter++;
+    testGroups.push({ id: groupCounter, label: `テスト${groupCounter}`, images: [] });
+    renderGroups();
+}
+function removeGroup(id) {
+    testGroups = testGroups.filter(g => g.id !== id);
+    if (!testGroups.some(g => g.images.length > 0)) { detectedFormat = null; document.getElementById('format-card').classList.remove('show'); }
+    renderGroups();
+}
+function renderGroups() {
+    const c = document.getElementById('test-groups'); c.innerHTML = '';
+    testGroups.forEach(g => {
+        const card = document.createElement('div');
+        card.className = 'test-group-card' + (g.images.length > 0 ? ' has-images' : '');
+        card.id = `tg-${g.id}`;
+        card.innerHTML = `<div class="tg-header">
+            <div class="tg-num">${g.id}</div><div class="tg-title">${g.label}</div>
+            <div class="tg-count" id="tgcount-${g.id}">${g.images.length > 0 ? `📷 ${g.images.length}枚` : '写真なし'}</div>
+            <button class="tg-remove" onclick="removeGroup(${g.id})">削除</button>
+        </div>
+        <div class="tg-body">
+            <div class="upload-zone" onclick="document.getElementById('fi-${g.id}').click()">
+                <div class="uz-icon">📷</div>
+                <p><strong>ここをクリックして写真をアップロード</strong></p>
+                <p>この枠には <strong>${g.label}の写真だけ</strong> を入れてください（表・裏など複数枚OK）</p>
+                <input type="file" id="fi-${g.id}" multiple accept="image/*" style="display:none" onchange="handleGroupFiles(event,${g.id})">
+            </div>
+            <div class="thumbs" id="thumbs-${g.id}"></div>
+        </div>`;
+        c.appendChild(card);
+        g.images.forEach((_, i) => addThumbEl(g.id, i));
+    });
+}
+function handleGroupFiles(event, gid) {
+    const g = testGroups.find(x => x.id === gid); if (!g) return;
+    Array.from(event.target.files).forEach(file => {
+        const r = new FileReader();
+        r.onload = e => {
+            g.images.push({ data: e.target.result.split(',')[1], mediaType: file.type });
+            addThumbEl(gid, g.images.length - 1);
+            document.getElementById(`tg-${gid}`)?.classList.add('has-images');
+            document.getElementById(`tgcount-${gid}`).textContent = `📷 ${g.images.length}枚`;
+            detectedFormat = null; document.getElementById('format-card').classList.remove('show');
+        };
+        r.readAsDataURL(file);
+    });
+    event.target.value = '';
+}
+function addThumbEl(gid, idx) {
+    const g = testGroups.find(x => x.id === gid); if (!g) return;
+    const wrap = document.getElementById(`thumbs-${gid}`); if (!wrap) return;
+    const img = g.images[idx];
+    const d = document.createElement('div');
+    d.className = 'thumb'; d.style.backgroundImage = `url(data:${img.mediaType};base64,${img.data})`;
+    const rm = document.createElement('div'); rm.className = 'rm'; rm.textContent = '×';
+    rm.onclick = () => { g.images.splice(idx, 1); renderGroups(); detectedFormat = null; document.getElementById('format-card').classList.remove('show'); };
+    d.appendChild(rm); wrap.appendChild(d);
+}
+
+// ════════════════════════════════════════════════════
+//  NAVIGATION
+// ════════════════════════════════════════════════════
+function goTo(num) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.step').forEach((s, i) => { s.classList.remove('active','done'); if(i+1<num) s.classList.add('done'); if(i+1===num) s.classList.add('active'); });
+    document.getElementById(`screen-${num}`).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function showLoad(t, m) { document.getElementById('load-title').textContent = t; document.getElementById('load-msg').textContent = m; document.getElementById('loading').classList.add('show'); }
+function hideLoad() { document.getElementById('loading').classList.remove('show'); }
+
+// ════════════════════════════════════════════════════
+//  PLACEHOLDERS
+// ════════════════════════════════════════════════════
+function updatePlaceholders() {
+    const s = document.getElementById('subject-select').value;
+    const map = { '歴史':'例：歴史：教科書 p.60〜p.85（織田信長、豊臣秀吉、天下統一の流れ）','公民':'例：公民：p.24〜p.45（人権と日本国憲法、自由権、社会権）','地理':'例：地理：p.30〜p.60（アジア州の気候と産業、中国・インドの発展）','数学':'例：数学：p.40〜p.55（連立方程式の利用、割合や速さの文章題）','理科':'例：理科：p.80〜p.105（植物の光合成・呼吸・蒸散の実験）','英語':'例：英語：Unit 4〜6（現在完了形、受け身、関係代名詞）','国語':'例：国語：「走れメロス」（語句の意味、心情変化、主題）' };
+    document.getElementById('test-range').placeholder = map[s] || '教科書のページ数・単元名・重要語句を入力してください。';
+}
+
+// ════════════════════════════════════════════════════
+//  TABS & TOGGLE
+// ════════════════════════════════════════════════════
+function switchTab(p) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    ['A','B','C'].forEach(x => document.getElementById(`content-${x}`).style.display = 'none');
+    document.getElementById(`tab-${p}`).classList.add('active');
+    document.getElementById(`content-${p}`).style.display = 'block';
+}
+function toggleAns(id) {
+    const b = document.getElementById(id); b.classList.toggle('open');
+    const btn = b.previousElementSibling; if(btn) btn.textContent = b.classList.contains('open') ? '解答を隠す ▲' : '解答・解説を見る ▼';
+}
+
+// ════════════════════════════════════════════════════
+//  SVG RESOURCE RENDERING（テスト内資料）
+// ════════════════════════════════════════════════════
+function renderShiryouSVG(shiryou) {
+    // shiryou: { type, title, svg_or_table_html }
+    if (!shiryou) return '';
+    return `<div class="shiryou-block">
+        <div class="sh-label">【資料】${shiryou.title || ''}</div>
+        ${shiryou.content || ''}
+    </div>`;
+}
+
+// ════════════════════════════════════════════════════
+//  STEP 1: GENERATE
+// ════════════════════════════════════════════════════
+async function handleGenerate() {
+    const range = document.getElementById('test-range').value.trim();
+    if (!range) { alert('テスト範囲を入力してください。'); return; }
+    const subject = document.getElementById('subject-select').value;
+    const textbook = document.getElementById('textbook-select').value;
+    const teacherFt = document.getElementById('teacher-feature').value;
+    const totalScore = parseInt(document.getElementById('total-score').value) || 100;
+    const hasImages = testGroups.some(g => g.images.length > 0);
+
+    document.getElementById('generate-btn').disabled = true;
+    document.querySelectorAll('.subj-disp').forEach(el => el.textContent = subject);
+    ['A','B','C'].forEach(p => document.getElementById(`td-${p}`).textContent = totalScore);
+    document.getElementById('res-total').textContent = totalScore;
+
+    try {
+        // Phase 1: 写真形式分析
+        if (hasImages && !detectedFormat) {
+            showLoad('写真を分析中...', 'AIが過去問の形式・問題数・配点を読み取っています');
+            const imageParts = [], groupLabels = [];
+            testGroups.filter(g => g.images.length > 0).forEach(g => {
+                g.images.forEach((img, ii) => { imageParts.push(toImagePart(img)); groupLabels.push(`画像${imageParts.length}：${g.label}（${ii+1}枚目）`); });
+            });
+            const fmtPrompt = `あなたは定期テストの形式分析の専門家です。添付された過去の定期テスト画像を分析してください。\n${groupLabels.join('\n')}\n\nJSONのみを返してください（前置き・\`\`\`不要）：\n{"detected_total_score":100,"analysis_summary":"要約","format":{"total_questions":20,"large_sections":4,"avg_questions_per_section":5,"question_types":[{"type":"穴埋め","count":8,"score_each":3}],"score_distribution":[{"section":"大問1","total_score":30,"question_count":6}],"special_notes":"先生の特徴"}}`;
+            try { const ft = await callGemini([{text:fmtPrompt},...imageParts]); detectedFormat = JSON.parse(ft); showFormatCard(detectedFormat); } catch(fe) { console.warn('形式分析失敗:',fe); }
+        }
+
+        // Phase 2: テスト生成
+        showLoad('AIがテストを生成中...', '分析した形式に合わせて問題・資料を作成しています（30秒ほどかかる場合があります）');
+        const f = detectedFormat?.format;
+        let fmtInst = '';
+        if (f) {
+            const tl = (f.question_types||[]).map(t=>`  - ${t.type}：${t.count}問（各${t.score_each}点）`).join('\n');
+            const sl = (f.score_distribution||[]).map(s=>`  - ${s.section}：合計${s.total_score}点 / ${s.question_count}問`).join('\n');
+            fmtInst = `\n【過去問から分析した形式情報】\n- 合計問題数：${f.total_questions}問\n- 大問数：${f.large_sections}\n- 問題形式の内訳：\n${tl}\n- 大問別配点：\n${sl}\n- 特記事項：${f.special_notes||'なし'}\n★ 上記の形式を忠実に再現してください。\n★ 満点が${totalScore}点の場合、配点を比例スケールして合計が${totalScore}点になるよう調整してください。`;
+        } else {
+            fmtInst = `\n写真がないため、${totalScore}点満点の標準的な定期テスト形式で生成してください。大問3〜4つ、合計15〜25問程度。`;
+        }
+
+        const genPrompt = `あなたは中学・高校の定期テスト対策の専門家です。
+以下の条件で予想テストを3パターン生成してください。
+
+教科：${subject}（${textbook}）
+テスト範囲：${range}
+先生の特徴・クセ：${teacherFt||'（未指定）'}
+満点：${totalScore}点
+${fmtInst}
+
+【3パターンの違い】
+- パターンA：基本・標準（基礎知識確認中心）
+- パターンB：応用・先生クセ再現（注釈・コラム・因果関係・ひっかけを含む）
+- パターンC：記述・思考力重視（記述＋資料読み取り問題を含める）
+
+【重要ルール】
+1. 3パターン全て合計が${totalScore}点になること
+2. 各小問に必ずscoreフィールドを設定すること
+3. 問題文は具体的に書くこと
+4. パターンCの資料読み取り問題には必ずshiryouフィールドを設定すること
+5. shiryouのcontentはHTMLのtableタグかSVGタグを使ったインラインHTMLで書くこと（外部参照なし）
+
+JSONのみを返してください（前置き・\`\`\`不要）：
+{
+  "patterns": {
+    "A": {
+      "label": "基本・標準",
+      "questions": [
+        {
+          "title": "【大問１】〇〇に関する問題（計○点）",
+          "subs": [
+            { "id": "A-1-1", "type": "穴埋め", "q": "（１）問題文", "a": "解答と解説", "score": 3, "shiryou": null }
+          ]
+        }
+      ]
+    },
+    "B": { "label": "応用・先生クセ再現", "questions": [] },
+    "C": { "label": "記述・思考力重視", "questions": [
+      {
+        "title": "【大問X】資料読み取り問題（計○点）",
+        "subs": [
+          { "id": "C-X-1", "type": "資料読み取り", "q": "次の資料を見て問いに答えなさい。", "a": "解答と解説", "score": 10,
+            "shiryou": { "title": "資料タイトル", "content": "<table><tr><th>年</th><th>値</th></tr><tr><td>1868</td><td>100</td></tr></table>" }
+          }
+        ]
+      }
+    ]}
+  }
+}`;
+
+        const genParts = [{text: genPrompt}];
+        if (hasImages) testGroups.filter(g=>g.images.length>0).forEach(g=>g.images.forEach(img=>genParts.push(toImagePart(img))));
+        const genText = await callGemini(genParts);
+        const genData = JSON.parse(genText);
+        generatedPatterns = genData.patterns;
+        ['A','B','C'].forEach(p => renderPaper(p, generatedPatterns[p]));
+        document.getElementById('api-notice-2').style.display = 'none';
+    } catch(e) {
+        console.error('生成エラー:', e);
+        loadFallback(totalScore);
+        document.getElementById('api-notice-2').style.display = 'block';
+    }
+    hideLoad();
+    document.getElementById('generate-btn').disabled = false;
+    goTo(2);
+}
+
+function showFormatCard(fmt) {
+    if (!fmt?.format) return;
+    const f = fmt.format;
+    document.getElementById('format-summary').textContent = fmt.analysis_summary || '';
+    const tags = [`合計 ${f.total_questions}問`, `大問 ${f.large_sections}つ`, ...(f.question_types||[]).map(t=>`${t.type} ${t.count}問（各${t.score_each}点）`)];
+    document.getElementById('format-tags').innerHTML = tags.map(t=>`<span class="format-tag">${t}</span>`).join('');
+    document.getElementById('format-card').classList.add('show');
+}
+
+// ════════════════════════════════════════════════════
+//  RENDER PAPER（資料対応）
+// ════════════════════════════════════════════════════
+function renderPaper(pattern, data) {
+    const container = document.getElementById(`paper-${pattern}`);
+    if (!data?.questions?.length) { container.innerHTML = '<p style="color:var(--muted)">問題の生成に失敗しました。</p>'; return; }
+    container.innerHTML = data.questions.map((q, qi) => {
+        const subs = q.subs.map((s, si) => {
+            const aid = `ans-${pattern}-${qi}-${si}`;
+            const shiryouHtml = s.shiryou ? renderShiryouSVG(s.shiryou) : '';
+            return `<div class="qsub">
+                <div class="qmeta">
+                    ${s.type ? `<span class="qtype-badge">${s.type}</span>` : ''}
+                    <span class="qscore-badge">${s.score}点</span>
+                </div>
+                <div class="qtext">${s.q}</div>
+                ${shiryouHtml}
+                <button class="ans-btn" onclick="toggleAns('${aid}')">解答・解説を見る ▼</button>
+                <div class="ans-box" id="${aid}"><strong>【解答・解説】</strong><br>${s.a}</div>
+            </div>`;
+        }).join('');
+        return `<div class="qblock"><div class="qtitle">${q.title}</div>${subs}</div>`;
+    }).join('');
+}
+
+// ════════════════════════════════════════════════════
+//  GO TO SCORING
+// ════════════════════════════════════════════════════
+function goToScoring() {
+    const activePtn = ['A','B','C'].find(p => document.getElementById(`tab-${p}`).classList.contains('active')) || 'A';
+    activePattern = activePtn;
+    const ptn = generatedPatterns[activePtn];
+    const totalScore = parseInt(document.getElementById('total-score').value) || 100;
+    document.getElementById('pattern-info').textContent = `採点対象：パターン${activePtn}（${ptn?.label||''}）`;
+    document.getElementById('total-disp').textContent = totalScore;
+    document.getElementById('res-total').textContent = totalScore;
+    scoreResults = [];
+    (ptn?.questions||[]).forEach(q => q.subs.forEach(s => scoreResults.push({ id: s.id, q: s.q, type: s.type||'', score: s.score, correct: null })));
+    renderScoreTable(); updateScoreBar(); goTo(3);
+}
+
+function renderScoreTable() {
+    document.getElementById('score-tbody').innerHTML = scoreResults.map((r, i) => `
+        <tr id="sr-${i}" style="transition:background .2s">
+            <td style="font-weight:bold;color:var(--muted);font-size:12px">${i+1}</td>
+            <td style="font-size:13px;line-height:1.5">${r.q}</td>
+            <td class="type-col"><span class="qtype-badge" style="font-size:10px">${r.type||'―'}</span></td>
+            <td class="score-col">${r.score}</td>
+            <td class="result-col">
+                <div class="res-toggle">
+                    <button class="res-btn ok" onclick="setResult(${i},true)">○</button>
+                    <button class="res-btn ng" onclick="setResult(${i},false)">✕</button>
+                </div>
+            </td>
+        </tr>`).join('');
+}
+function setResult(idx, ok) {
+    scoreResults[idx].correct = ok;
+    const row = document.getElementById(`sr-${idx}`);
+    row.querySelectorAll('.res-btn').forEach(b => b.classList.remove('on'));
+    row.querySelector(ok ? '.res-btn.ok' : '.res-btn.ng').classList.add('on');
+    row.style.background = ok ? '#f0fdf4' : '#fff1f2';
+    updateScoreBar();
+}
+function updateScoreBar() {
+    const total = parseInt(document.getElementById('total-score').value) || 100;
+    const earned = scoreResults.filter(r=>r.correct).reduce((s,r)=>s+r.score,0);
+    const okCnt = scoreResults.filter(r=>r.correct===true).length;
+    const pct = Math.round(earned/total*100);
+    document.getElementById('cur-score').textContent = earned;
+    document.getElementById('score-pct').textContent = pct;
+    document.getElementById('ok-cnt').textContent = okCnt;
+    document.getElementById('all-cnt').textContent = scoreResults.length;
+    const bar = document.getElementById('score-bar');
+    bar.style.width = pct+'%';
+    bar.style.background = pct>=80?'#10b981':pct>=60?'#f59e0b':'#ef4444';
+}
+
+// ════════════════════════════════════════════════════
+//  STEP 3: ANALYZE
+// ════════════════════════════════════════════════════
+async function handleAnalyze() {
+    const subject = document.getElementById('subject-select').value;
+    const range = document.getElementById('test-range').value;
+    const totalScore = parseInt(document.getElementById('total-score').value) || 100;
+    const comment = document.getElementById('score-comment').value;
+    const earned = scoreResults.filter(r=>r.correct).reduce((s,r)=>s+r.score,0);
+    const wrongItems = scoreResults.filter(r=>r.correct===false);
+
+    document.getElementById('res-score').textContent = earned;
+    showLoad('弱点を分析中...', 'AIがあなたの苦手パターンを特定しています');
+
+    try {
+        const prompt = `あなたは中学・高校の定期テスト対策専門の先生です。
+教科：${subject}
+テスト範囲：${range||'（未指定）'}
+満点：${totalScore}点
+今回の得点：${earned}点（${Math.round(earned/totalScore*100)}%）
+間違えた問題一覧：
+${wrongItems.map((r,i)=>`${i+1}. [${r.score}点・${r.type||''}] ${r.q}`).join('\n')}
+自由コメント：${comment||'（なし）'}
+
+JSONのみ返してください（前置き・\`\`\`不要）：
+{"score":${earned},"total":${totalScore},"percent":${Math.round(earned/totalScore*100)},"score_comment":"コメント","weak_tags":["弱点1","弱点2","弱点3"],"advice":"アドバイス（\\nで改行）","type_stats":[{"type":"穴埋め","correct":3,"total":5},{"type":"記述","correct":1,"total":3}],"section_stats":[{"section":"大問1","earned":20,"total":30},{"section":"大問2","earned":15,"total":25}],"review_questions":[{"title":"【特訓1】タイトル（10点）","q":"問題文","a":"解答と詳しい解説"},{"title":"【特訓2】タイトル（10点）","q":"問題文","a":"解答と詳しい解説"},{"title":"【特訓3】タイトル（10点）","q":"問題文","a":"解答と詳しい解説"},{"title":"【特訓4】タイトル（10点）","q":"問題文","a":"解答と詳しい解説"},{"title":"【特訓5】タイトル（10点）","q":"問題文","a":"解答と詳しい解説"}]}`;
+
+        const text = await callGemini([{text:prompt}]);
+        const data = JSON.parse(text);
+        renderAnalysis(data);
+        renderCharts(data, earned, totalScore);
+        renderMindmap(range, subject);
+        document.getElementById('api-notice-4').style.display = 'none';
+    } catch(e) {
+        console.error('分析エラー:', e);
+        renderFallbackAnalysis(earned, totalScore);
+        renderCharts(null, earned, totalScore);
+        renderMindmap(range, subject);
+        document.getElementById('api-notice-4').style.display = 'block';
+    }
+    hideLoad();
+    goTo(4);
+}
+
+function renderAnalysis(data) {
+    document.getElementById('res-score').textContent = data.score ?? '―';
+    document.getElementById('score-cmt').textContent = data.score_comment || '';
+    document.getElementById('weak-tags').innerHTML = (data.weak_tags||[]).map(t=>`<span class="weak-tag">${t}</span>`).join('');
+    const icons = ['📌','📖','✍️','🔁','💡'];
+    document.getElementById('advice-list').innerHTML = (data.advice||'').split('\n').filter(Boolean).map((l,i)=>`<div class="advice-item"><span>${icons[i%5]}</span><span>${l}</span></div>`).join('');
+    document.getElementById('extra-qs').innerHTML = (data.review_questions||[]).map((rq,i)=>{
+        const aid=`ex-${i}`;
+        return `<div class="qblock"><div class="qtitle">${rq.title}</div><div class="qsub"><div class="qtext">${rq.q}</div></div><button class="ans-btn" onclick="toggleAns('${aid}')">解答・解説を見る ▼</button><div class="ans-box" id="${aid}"><strong>【解答・解説】</strong><br>${rq.a}</div></div>`;
+    }).join('');
+}
+
+// ════════════════════════════════════════════════════
+//  CHARTS（Chart.js）
+// ════════════════════════════════════════════════════
+function destroyChart(id) { if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; } }
+
+function renderCharts(data, earned, totalScore) {
+    // ── グラフ1: 問題形式別 正答率 ──
+    destroyChart('type');
+    const typeStats = data?.type_stats || buildTypeStatsFromResults();
+    if (typeStats.length > 0) {
+        const ctx1 = document.getElementById('chart-type').getContext('2d');
+        chartInstances['type'] = new Chart(ctx1, {
+            type: 'bar',
+            data: {
+                labels: typeStats.map(t => t.type),
+                datasets: [{
+                    label: '正答率 (%)',
+                    data: typeStats.map(t => t.total > 0 ? Math.round(t.correct/t.total*100) : 0),
+                    backgroundColor: typeStats.map((t, i) => {
+                        const pct = t.total > 0 ? t.correct/t.total : 0;
+                        return pct >= 0.8 ? '#10b981' : pct >= 0.6 ? '#f59e0b' : '#ef4444';
+                    }),
+                    borderRadius: 6
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { callback: v => v+'%' } } } }
+        });
+    }
+
+    // ── グラフ2: 大問別 得点率 ──
+    destroyChart('section');
+    const secStats = data?.section_stats || buildSectionStatsFromResults();
+    if (secStats.length > 0) {
+        const ctx2 = document.getElementById('chart-section').getContext('2d');
+        chartInstances['section'] = new Chart(ctx2, {
+            type: 'bar',
+            data: {
+                labels: secStats.map(s => s.section),
+                datasets: [
+                    { label: '得点', data: secStats.map(s => s.earned), backgroundColor: '#6366f1', borderRadius: 4 },
+                    { label: '配点', data: secStats.map(s => s.total), backgroundColor: '#e2e8f0', borderRadius: 4 }
+                ]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } }, scales: { x: { stacked: false } } }
+        });
+    }
+
+    // ── グラフ3: 弱点分布（得点 vs 失点）──
+    destroyChart('weak');
+    const lost = totalScore - earned;
+    const ctx3 = document.getElementById('chart-weak').getContext('2d');
+    chartInstances['weak'] = new Chart(ctx3, {
+        type: 'doughnut',
+        data: {
+            labels: ['得点', '失点'],
+            datasets: [{ data: [earned, lost], backgroundColor: ['#6366f1', '#fca5a5'], borderWidth: 2, borderColor: '#fff' }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } } }
+    });
+}
+
+function buildTypeStatsFromResults() {
+    const map = {};
+    scoreResults.forEach(r => {
+        const t = r.type || 'その他';
+        if (!map[t]) map[t] = { type: t, correct: 0, total: 0 };
+        map[t].total++;
+        if (r.correct) map[t].correct++;
+    });
+    return Object.values(map);
+}
+
+function buildSectionStatsFromResults() {
+    const ptn = generatedPatterns[activePattern];
+    if (!ptn) return [];
+    let qIdx = 0;
+    return (ptn.questions || []).map(q => {
+        let earned = 0, total = 0;
+        q.subs.forEach(s => {
+            const r = scoreResults[qIdx++];
+            if (r) { total += r.score; if (r.correct) earned += r.score; }
+        });
+        return { section: q.title.replace(/【|】.*$/g,'').trim() || q.title.substring(0,8), earned, total };
+    });
+}
+
+// ════════════════════════════════════════════════════
+//  MINDMAP（SVG）
+// ════════════════════════════════════════════════════
+function renderMindmap(range, subject) {
+    // キーワードを簡易抽出してSVGマインドマップ生成
+    const keywords = extractKeywords(range, subject);
+    const svg = buildMindmapSVG(subject, keywords);
+    document.getElementById('mindmap-svg').innerHTML = svg;
+}
+
+function extractKeywords(range, subject) {
+    // 括弧内・読点区切りから抽出
+    const inner = (range.match(/[（(]([^）)]+)[）)]/g) || []).map(s => s.replace(/[（()）]/g,''));
+    const flat = inner.join('、').split(/[、,，・\s]+/).filter(k => k.length >= 2 && k.length <= 10);
+    // 重複除去・最大8個
+    return [...new Set(flat)].slice(0, 8);
+}
+
+function buildMindmapSVG(center, nodes) {
+    const W = 560, H = 320, cx = W/2, cy = H/2, r = 110;
+    const colors = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899'];
+    let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" style="max-width:100%;font-family:sans-serif">`;
+    // 中心
+    svgContent += `<ellipse cx="${cx}" cy="${cy}" rx="60" ry="28" fill="#4f46e5"/>`;
+    svgContent += `<text x="${cx}" y="${cy+5}" text-anchor="middle" fill="white" font-size="13" font-weight="bold">${center}</text>`;
+    // ノード
+    if (nodes.length === 0) {
+        svgContent += `<text x="${cx}" y="${cy+60}" text-anchor="middle" fill="#94a3b8" font-size="11">（キーワードを入力すると表示されます）</text>`;
+    } else {
+        nodes.forEach((kw, i) => {
+            const angle = (2 * Math.PI * i / nodes.length) - Math.PI/2;
+            const nx = cx + r * Math.cos(angle), ny = cy + r * Math.sin(angle);
+            const col = colors[i % colors.length];
+            svgContent += `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${col}" stroke-width="2" stroke-opacity=".5"/>`;
+            svgContent += `<ellipse cx="${nx}" cy="${ny}" rx="${Math.max(30, kw.length*6)}" ry="16" fill="${col}" fill-opacity=".15" stroke="${col}" stroke-width="1.5"/>`;
+            svgContent += `<text x="${nx}" y="${ny+5}" text-anchor="middle" fill="${col}" font-size="11" font-weight="bold">${kw}</text>`;
+        });
+    }
+    svgContent += `</svg>`;
+    return svgContent;
+}
+
+// ════════════════════════════════════════════════════
+//  SHIRYOU GENERATOR（資料生成パネル）
+// ════════════════════════════════════════════════════
+function selectShiryouType(btn, type) {
+    document.querySelectorAll('.shiryou-type-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedShiryouType = type;
+    document.getElementById('shiryou-gen-btn').disabled = false;
+}
+
+async function generateShiryou() {
+    if (!selectedShiryouType) return;
+    const range = document.getElementById('test-range').value;
+    const subject = document.getElementById('subject-select').value;
+
+    const typeLabels = { timeline:'年表', bargraph:'棒グラフ', piegraph:'円グラフ', table:'統計表', map:'地図メモ', flowchart:'フローチャート' };
+    const label = typeLabels[selectedShiryouType] || selectedShiryouType;
+
+    const btn = document.getElementById('shiryou-gen-btn');
+    btn.disabled = true;
+    showLoad(`${label}を生成中...`, 'AIがテスト範囲に合った資料を作成しています');
+
+    try {
+        const typeInstructions = {
+            timeline: `HTMLのtableタグで年表を作成してください。列は「年号」「出来事」「ポイント」の3列。行は6〜10行。`,
+            bargraph: `SVGで棒グラフを作成してください（viewBox="0 0 400 250"）。テスト範囲に関連する数値データを5〜7項目。軸ラベル・数値ラベルを含めること。`,
+            piegraph: `SVGで円グラフを作成してください（viewBox="0 0 300 300"）。テスト範囲に関連する割合データを4〜6項目。凡例を含めること。`,
+            table: `HTMLのtableタグで統計表を作成してください。テスト範囲に関連する比較データ。4〜6列、5〜8行。`,
+            map: `SVGで概略地図またはメモ図を作成してください（viewBox="0 0 400 300"）。テスト範囲に関連する地名・場所・矢印などを含めること。`,
+            flowchart: `SVGでフローチャートを作成してください（viewBox="0 0 400 320"）。テスト範囲の因果関係や流れを5〜8ステップで表現すること。矢印を含めること。`
+        };
+
+        const prompt = `あなたは中学・高校の定期テスト対策の専門家です。
+教科：${subject}
+テスト範囲：${range||'（未指定）'}
+
+以下の指示に従い、テスト範囲に関連した「${label}」を生成してください。
+${typeInstructions[selectedShiryouType] || 'HTMLまたはSVGで資料を作成してください。'}
+
+重要：
+- 出力はHTMLまたはSVGのコードのみ（前置き・説明文・\`\`\`不要）
+- インラインスタイルを使うこと（外部CSSなし）
+- 日本語テキストを含めること
+- テスト範囲の内容に具体的に関連した数値・名称を使うこと`;
+
+        const content = await callGemini([{text: prompt}]);
+        const cleanContent = content.replace(/^```html|^```svg|^```|```$/gm, '').trim();
+
+        document.getElementById('shiryou-content').innerHTML = cleanContent;
+        const output = document.getElementById('shiryou-output');
+        output.classList.add('show');
+        output.querySelector('.sh-label').textContent = `生成された資料（${label}）`;
+
+    } catch(e) {
+        console.error('資料生成エラー:', e);
+        document.getElementById('shiryou-content').innerHTML = buildFallbackShiryou(selectedShiryouType);
+        document.getElementById('shiryou-output').classList.add('show');
+    }
+
+    hideLoad();
+    btn.disabled = false;
+}
+
+function buildFallbackShiryou(type) {
+    if (type === 'timeline') return `<table style="border-collapse:collapse;width:100%;font-size:13px"><tr style="background:#e2e8f0"><th style="border:1px solid #94a3b8;padding:6px 10px">年号</th><th style="border:1px solid #94a3b8;padding:6px 10px">出来事</th><th style="border:1px solid #94a3b8;padding:6px 10px">ポイント</th></tr><tr><td style="border:1px solid #94a3b8;padding:6px 10px">1868年</td><td style="border:1px solid #94a3b8;padding:6px 10px">明治維新</td><td style="border:1px solid #94a3b8;padding:6px 10px">天皇中心の新政府樹立</td></tr><tr><td style="border:1px solid #94a3b8;padding:6px 10px">1871年</td><td style="border:1px solid #94a3b8;padding:6px 10px">廃藩置県</td><td style="border:1px solid #94a3b8;padding:6px 10px">中央集権体制の確立</td></tr><tr><td style="border:1px solid #94a3b8;padding:6px 10px">1889年</td><td style="border:1px solid #94a3b8;padding:6px 10px">大日本帝国憲法発布</td><td style="border:1px solid #94a3b8;padding:6px 10px">天皇主権・議会設置</td></tr></table>`;
+    if (type === 'bargraph') return `<svg viewBox="0 0 400 250" style="max-width:100%" xmlns="http://www.w3.org/2000/svg"><text x="200" y="20" text-anchor="middle" font-size="13" font-weight="bold" fill="#1e293b">明治時代の主な出来事（年号）</text><rect x="50" y="50" width="50" height="140" fill="#6366f1"/><rect x="130" y="90" width="50" height="100" fill="#10b981"/><rect x="210" y="30" width="50" height="160" fill="#f59e0b"/><rect x="290" y="110" width="50" height="80" fill="#ef4444"/><text x="75" y="205" text-anchor="middle" font-size="10" fill="#475569">1868</text><text x="155" y="205" text-anchor="middle" font-size="10" fill="#475569">1871</text><text x="235" y="205" text-anchor="middle" font-size="10" fill="#475569">1877</text><text x="315" y="205" text-anchor="middle" font-size="10" fill="#475569">1889</text><line x1="40" y1="195" x2="360" y2="195" stroke="#94a3b8" stroke-width="1"/></svg>`;
+    return `<p style="color:var(--muted);font-size:13px;padding:20px;text-align:center">APIキーを設定すると、テスト範囲に合わせた${type}が生成されます。</p>`;
+}
+
+// ════════════════════════════════════════════════════
+//  FALLBACK
+// ════════════════════════════════════════════════════
+function loadFallback(totalScore) {
+    const s = Math.max(1, Math.round(totalScore/10));
+    generatedPatterns = {
+        A:{ label:'基本・標準', questions:[
+            { title:`【大問１】基本語句の確認（計${s*4}点）`, subs:[
+                {id:'A-1-1',type:'穴埋め',q:'（１）明治維新が起こった年号を答えなさい。',a:'<b>1868年。</b>徳川幕府が倒れ天皇中心の新政府が樹立された年。',score:s,shiryou:null},
+                {id:'A-1-2',type:'穴埋め',q:'（２）廃藩置県が実施された年を答えなさい。',a:'<b>1871年。</b>藩を廃止して県を置き中央集権体制を確立した。',score:s,shiryou:null},
+                {id:'A-1-3',type:'短答',q:'（３）自由民権運動を主導した人物を答えなさい。',a:'<b>板垣退助。</b>民撰議院設立建白書を提出し議会設立を求めた。',score:s,shiryou:null},
+                {id:'A-1-4',type:'短答',q:'（４）大日本帝国憲法が発布された年を答えなさい。',a:'<b>1889年。</b>伊藤博文が主導しプロイセン憲法を参考に制定した。',score:s,shiryou:null},
+            ]},
+            { title:`【大問２】富国強兵・文明開化（計${s*6}点）`, subs:[
+                {id:'A-2-1',type:'短答',q:'（１）富国強兵の「強兵」にあたる政策を1つ答えなさい。',a:'<b>徴兵令（1873年）。</b>満20歳以上の男子に兵役を義務付けた。',score:s*2,shiryou:null},
+                {id:'A-2-2',type:'短答',q:'（２）文明開化の具体例を2つ挙げなさい。',a:'<b>ガス灯の設置・洋服の普及・太陽暦の採用など。</b>',score:s*2,shiryou:null},
+                {id:'A-2-3',type:'短答',q:'（３）岩倉使節団の主な目的を答えなさい。',a:'<b>欧米の視察・不平等条約の改正交渉。</b>1871〜1873年派遣。',score:s*2,shiryou:null},
+            ]},
+        ]},
+        B:{ label:'応用・クセ再現', questions:[
+            { title:`【大問１】注釈・コラム問題（計${s*5}点）`, subs:[
+                {id:'B-1-1',type:'記述',q:'西南戦争が「日本最後の内戦」と呼ばれる理由を徴兵制との関係で答えなさい。',a:'<b>徴兵令による国民軍が士族中心の西郷軍を破ったため、以後武力による士族反乱が不可能になったから。</b>',score:s*3,shiryou:null},
+                {id:'B-1-2',type:'選択',q:'「殖産興業」にあたらないものを選びなさい。①富岡製糸場建設　②徴兵令公布　③鉄道整備　④電信普及',a:'<b>②徴兵令の公布。</b>これは「強兵」にあたる。',score:s*2,shiryou:null},
+            ]},
+            { title:`【大問２】因果関係・ひっかけ（計${s*5}点）`, subs:[
+                {id:'B-2-1',type:'記述',q:'廃藩置県と地租改正のどちらが「財政の安定」に直接つながるか。理由も答えなさい。',a:'<b>地租改正。</b>米の現物納から地価3%の現金納に変えることで政府が安定した税収を得られるようになったため。',score:s*5,shiryou:null},
+            ]},
+        ]},
+        C:{ label:'記述・思考力', questions:[
+            { title:`【大問１】記述問題（計${s*6}点）`, subs:[
+                {id:'C-1-1',type:'記述',q:'明治政府が富国強兵・殖産興業を急いだ理由を国際情勢をふまえて60字以内で説明しなさい。',a:'<b>模範解答：欧米列強がアジアを植民地化していたため、日本も軍事力と経済力を高めて独立を守る必要があったから。</b>',score:s*2,shiryou:null},
+                {id:'C-1-2',type:'記述',q:'廃藩置県が中央集権化につながった理由を藩主の扱いに触れて50字以内で答えなさい。',a:'<b>模範解答：藩主を東京に移し、政府が派遣した県令が各地を統治することで全国を直接支配できるようになったから。</b>',score:s*2,shiryou:null},
+                {id:'C-1-3',type:'記述',q:'大日本帝国憲法と日本国憲法の「主権の違い」を比較して説明しなさい。',a:'<b>大日本帝国憲法は天皇主権、日本国憲法は国民主権。</b>',score:s*2,shiryou:null},
+            ]},
+            { title:`【大問２】資料読み取り（計${s*4}点）`, subs:[
+                {id:'C-2-1',type:'資料読み取り',q:'次の年表を見て、廃藩置県が実施された年号と目的を答えなさい。',a:'<b>1871年。藩を廃止して県を置き中央から県令を派遣することで全国を直接支配する中央集権体制を確立するため。</b>',score:s*4,
+                shiryou:{title:'明治時代の主な改革年表',content:'<table style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:#e2e8f0"><th style="border:1px solid #94a3b8;padding:5px 8px">年号</th><th style="border:1px solid #94a3b8;padding:5px 8px">できごと</th></tr><tr><td style="border:1px solid #94a3b8;padding:5px 8px;text-align:center">1868年</td><td style="border:1px solid #94a3b8;padding:5px 8px">明治維新・新政府樹立</td></tr><tr><td style="border:1px solid #94a3b8;padding:5px 8px;text-align:center">（　Ａ　）年</td><td style="border:1px solid #94a3b8;padding:5px 8px">廃藩置県の実施</td></tr><tr><td style="border:1px solid #94a3b8;padding:5px 8px;text-align:center">1873年</td><td style="border:1px solid #94a3b8;padding:5px 8px">徴兵令・地租改正の実施</td></tr><tr><td style="border:1px solid #94a3b8;padding:5px 8px;text-align:center">1889年</td><td style="border:1px solid #94a3b8;padding:5px 8px">大日本帝国憲法の発布</td></tr></table>'}},
+            ]},
+        ]},
+    };
+    ['A','B','C'].forEach(p => renderPaper(p, generatedPatterns[p]));
+}
+
+function renderFallbackAnalysis(earned, total) {
+    const pct = Math.round(earned/total*100);
+    document.getElementById('score-cmt').textContent = pct>=80?'よく頑張っています！苦手な部分を集中的に復習しましょう。':pct>=60?'半分以上できています。弱点を絞って対策しましょう。':'基本事項から丁寧に見直す必要があります。焦らず確認しましょう。';
+    document.getElementById('weak-tags').innerHTML = ['用語の暗記不足','因果関係の理解不足','記述の表現力'].map(t=>`<span class="weak-tag">${t}</span>`).join('');
+    document.getElementById('advice-list').innerHTML = ['📌 間違えた問題をノートに書き直し、意味と背景をセットで覚えましょう。','📖 教科書の該当ページを読み直し、重要語句を太字でチェックしてください。','✍️ 記述問題は「キーワード→理由→結論」の3段構成で練習しましょう。','🔁 今夜と明朝の2回、下の特訓問題を解き直してください。'].map(l=>`<div class="advice-item"><span>${l}</span></div>`).join('');
+    document.getElementById('extra-qs').innerHTML = [
+        {t:'【特訓1】語句の暗記確認（10点）',q:'廃藩置県が実施された年と、旧藩主を東京に集めた理由を答えなさい。',a:'<b>1871年。</b>旧藩主が地方に残ると独自支配が続くため、東京に移住させ中央から派遣した県令に統治させた。'},
+        {t:'【特訓2】因果関係（10点）',q:'地租改正が実施された直接の目的を答えなさい。',a:'<b>米の現物納から地価3%の現金納に変えることで政府の財政を安定させるため。</b>'},
+        {t:'【特訓3】記述練習（10点）',q:'自由民権運動に対する政府の「飴」と「鞭」の対応をそれぞれ答えなさい。',a:'<b>鞭：集会条例で言論・集会を制限。飴：国会開設の詔（1881年）で議会設立を約束した。</b>'},
+        {t:'【特訓4】コラム・注釈（10点）',q:'岩倉使節団が条約改正に失敗した理由を「文明国」を使って答えなさい。',a:'<b>欧米が日本をまだ「文明国」と認めず、近代的な法制度が整っていなかったため。</b>'},
+        {t:'【特訓5】比較・思考力（10点）',q:'大日本帝国憲法と日本国憲法の最大の違いを「主権」を使って説明しなさい。',a:'<b>大日本帝国憲法は天皇主権、日本国憲法は国民主権。</b>1945年の敗戦による転換。'}
+    ].map((rq,i)=>{ const aid=`ex-fb-${i}`; return `<div class="qblock"><div class="qtitle">${rq.t}</div><div class="qsub"><div class="qtext">${rq.q}</div></div><button class="ans-btn" onclick="toggleAns('${aid}')">解答・解説を見る ▼</button><div class="ans-box" id="${aid}"><strong>【解答・解説】</strong><br>${rq.a}</div></div>`; }).join('');
+}
+
+// ════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════
+updatePlaceholders();
+addTestGroup();
+</script>
+</body>
+</html>
